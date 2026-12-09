@@ -82,6 +82,7 @@
   ];
 
   // DOM References
+  const stageWrapEl = document.querySelector('.stage-wrap');
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
   const levelTitleEl = document.getElementById('level-title');
@@ -122,6 +123,7 @@
     modalChapter: 0,
     moves: 0,
     levelSolved: false,
+    isPortraitView: false,
     solvedLevels: new Array(LEVELS.length).fill(false),
     bestMoves: new Array(LEVELS.length).fill(null),
     emitters: [],
@@ -226,6 +228,14 @@
     const rect = canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) {
       return { x: 0, y: 0 };
+    }
+    if (state.isPortraitView) {
+      const vx = ((clientX - rect.left) / rect.width) * WORLD_H;
+      const vy = ((clientY - rect.top) / rect.height) * WORLD_W;
+      return {
+        x: vy,
+        y: WORLD_H - vx
+      };
     }
     return {
       x: ((clientX - rect.left) / rect.width) * WORLD_W,
@@ -912,7 +922,12 @@
   }
 
   // Hit-Testing & Pointer Interaction
-  function hitTestPieces(wx, wy) {
+  function hitTestPieces(wx, wy, isTouch = false) {
+    const knobRadius = isTouch ? 22 : 15;
+    const ringMin = isTouch ? 34 : 30;
+    const ringMax = isTouch ? 58 : 52;
+    const bodyRadius = isTouch ? 36 : 30;
+
     const ringOrder = [];
     if (state.selectedId) {
       const s = getPieceById(state.selectedId);
@@ -925,18 +940,18 @@
     for (const p of ringOrder) {
       const knobs = getRotationKnobPositions(p);
       for (const k of knobs) {
-        if (Math.hypot(wx - k.x, wy - k.y) <= 15) {
+        if (Math.hypot(wx - k.x, wy - k.y) <= knobRadius) {
           return { piece: p, zone: 'rotate' };
         }
       }
       const dist = Math.hypot(wx - p.x, wy - p.y);
-      if (p.id === state.selectedId && dist > 30 && dist <= 52) {
+      if (p.id === state.selectedId && dist > ringMin && dist <= ringMax) {
         return { piece: p, zone: 'rotate' };
       }
     }
 
     let closest = null;
-    let closestDist = 30;
+    let closestDist = bodyRadius;
     for (const p of state.pieces) {
       const d = Math.hypot(wx - p.x, wy - p.y);
       if (d <= closestDist) {
@@ -971,7 +986,7 @@
     if (e.button === 2) return;
 
     const pos = clientToWorld(e.clientX, e.clientY);
-    const hit = hitTestPieces(pos.x, pos.y);
+    const hit = hitTestPieces(pos.x, pos.y, e.pointerType === 'touch');
     if (!hit) {
       state.selectedId = null;
       updateHUD();
@@ -1239,16 +1254,45 @@
     }
   });
 
-  // Canvas Rendering
+  // Canvas Rendering & Responsive Stage Sizing
+  function fitCanvasToStage() {
+    if (!stageWrapEl) return;
+    const rect = stageWrapEl.getBoundingClientRect();
+    const availW = Math.floor(rect.width);
+    const availH = Math.floor(rect.height);
+    if (availW <= 0 || availH <= 0) return;
+
+    const wantPortrait = availH > availW * 1.05 && window.innerWidth < 768;
+    state.isPortraitView = wantPortrait;
+
+    const aspect = wantPortrait ? WORLD_H / WORLD_W : WORLD_W / WORLD_H;
+    let drawW = availW;
+    let drawH = drawW / aspect;
+    if (drawH > availH) {
+      drawH = availH;
+      drawW = drawH * aspect;
+    }
+
+    canvas.style.width = `${Math.floor(drawW)}px`;
+    canvas.style.height = `${Math.floor(drawH)}px`;
+    syncCanvasResolution();
+  }
+
   function syncCanvasResolution() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = Math.round(WORLD_W * dpr);
-    const targetH = Math.round(WORLD_H * dpr);
+    const logicalW = state.isPortraitView ? WORLD_H : WORLD_W;
+    const logicalH = state.isPortraitView ? WORLD_W : WORLD_H;
+    const targetW = Math.round(logicalW * dpr);
+    const targetH = Math.round(logicalH * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (state.isPortraitView) {
+      ctx.translate(WORLD_H, 0);
+      ctx.rotate(Math.PI / 2);
+    }
   }
 
   function drawRoundedRect(x, y, w, h, r) {
@@ -1743,10 +1787,18 @@
       if (dragState.active && dragState.mode === 'rotate' && dragState.pieceId === p.id) {
         ctx.save();
         const label = `${Math.round(normalizeDeg(p.angle))}°`;
-        const bx = clamp(p.x, 42, WORLD_W - 42);
-        const by = p.y < 76 ? p.y + 62 : p.y - 58;
+        if (state.isPortraitView) {
+          const tx = p.x < 72 ? p.x + 62 : p.x - 58;
+          const ty = clamp(p.y, 42, WORLD_H - 42);
+          ctx.translate(tx, ty);
+          ctx.rotate(-Math.PI / 2);
+        } else {
+          const bx = clamp(p.x, 42, WORLD_W - 42);
+          const by = p.y < 76 ? p.y + 62 : p.y - 58;
+          ctx.translate(bx, by);
+        }
         ctx.fillStyle = 'rgba(11, 16, 23, 0.88)';
-        drawRoundedRect(bx - 24, by - 13, 48, 24, 6);
+        drawRoundedRect(-24, -12, 48, 24, 6);
         ctx.fill();
         ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
         ctx.lineWidth = 1;
@@ -1755,7 +1807,7 @@
         ctx.font = '600 12px "Inter", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, bx, by - 1);
+        ctx.fillText(label, 0, 0);
         ctx.restore();
       }
     }
@@ -1796,8 +1848,17 @@
     window.requestAnimationFrame(renderFrame);
   }
 
+  if (typeof ResizeObserver === 'function' && stageWrapEl) {
+    const ro = new ResizeObserver(() => {
+      fitCanvasToStage();
+    });
+    ro.observe(stageWrapEl);
+  }
+  window.addEventListener('resize', fitCanvasToStage);
+
   // Boot
   loadProgress();
   loadLevel(0);
+  fitCanvasToStage();
   window.requestAnimationFrame(renderFrame);
 })();
