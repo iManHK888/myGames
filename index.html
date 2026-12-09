@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>雷射光束折射解謎 — Laser Puzzle (50 關完整版)</title>
+  <meta name="description" content="50 道由淺入深的光學折射解謎關卡：拖曳與旋轉反射鏡、分光鏡、定軸旋座，避開禁區感測器並協調雙發射器啟動全部能量水晶。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1017'/%3E%3Cpath d='M10 42 L34 42 L48 18' stroke='%23ff4d3d' stroke-width='6' stroke-linecap='round' fill='none'/%3E%3Cpath d='M10 42 L34 42 L48 18' stroke='%23fff7ed' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3Cpolygon points='48,10 55,18 48,26 41,18' fill='%232dd4bf'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand-group">
+        <h1 class="brand-title">雷射光束折射解謎</h1>
+        <p id="level-title" class="level-subtitle">第 1 關：初光啟明</p>
+      </div>
+
+      <nav class="stage-switcher" aria-label="關卡切換">
+        <button id="btn-prev-stage" class="switcher-btn" type="button" title="上一關">‹</button>
+        <button id="btn-open-levels" class="switcher-main" type="button" title="開啟 50 關卡選擇選單">
+          第 1 / 50 關 · 已通關 0/50 ▾
+        </button>
+        <button id="btn-next-stage" class="switcher-btn" type="button" title="下一關">›</button>
+      </nav>
+
+      <div class="stats-group">
+        <div id="hazard-badge" class="hazard-pill" aria-live="polite">
+          <span>⚠ 誤觸禁區</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">目標水晶</span>
+          <span id="crystal-count" class="stat-value">0 / 1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">移動步數</span>
+          <span id="move-count" class="stat-value">0</span>
+          <span id="par-count" class="stat-sub">標準 4 步</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="game-canvas" width="960" height="640" aria-label="雷射光束折射實驗台"></canvas>
+
+      <section id="level-modal" class="level-modal" role="dialog" aria-modal="true" aria-labelledby="level-modal-heading">
+        <div class="level-modal-card">
+          <div class="level-modal-header">
+            <div>
+              <h2 id="level-modal-heading" class="level-modal-title">選擇關卡（共 50 關）</h2>
+              <p id="total-progress-text" class="level-modal-progress">已通關 0 / 50 關 · 累計 0 ★</p>
+            </div>
+            <button id="btn-close-levels" class="btn-close-modal" type="button" aria-label="關閉關卡選單">✕</button>
+          </div>
+
+          <div class="chapter-tabs" role="tablist" aria-label="章節選擇">
+            <button id="chapter-tab-0" class="chapter-tab active" type="button" data-chapter="0">1-10 基礎反射</button>
+            <button id="chapter-tab-1" class="chapter-tab" type="button" data-chapter="1">11-20 稜鏡分光</button>
+            <button id="chapter-tab-2" class="chapter-tab" type="button" data-chapter="2">21-30 定軸旋座</button>
+            <button id="chapter-tab-3" class="chapter-tab" type="button" data-chapter="3">31-40 禁區迴避</button>
+            <button id="chapter-tab-4" class="chapter-tab" type="button" data-chapter="4">41-50 雙源宗師</button>
+          </div>
+
+          <div id="level-grid" class="level-grid"></div>
+        </div>
+      </section>
+
+      <section id="victory-modal" class="victory-modal" role="dialog" aria-modal="true" aria-labelledby="victory-heading">
+        <div class="victory-card">
+          <div class="victory-emblem" aria-hidden="true">◆</div>
+          <h2 id="victory-heading" class="victory-heading">關卡完成</h2>
+          <p id="victory-subtitle" class="victory-subtitle">所有能量水晶已成功共振啟動。</p>
+
+          <div class="victory-stats">
+            <div class="victory-stat-box">
+              <span class="victory-stat-label">使用步數</span>
+              <span id="victory-moves" class="victory-stat-val">4 步</span>
+            </div>
+            <div class="victory-stat-box">
+              <span class="victory-stat-label">標準步數</span>
+              <span id="victory-par" class="victory-stat-val">4 步</span>
+            </div>
+            <div class="victory-stat-box">
+              <span class="victory-stat-label">評價</span>
+              <span id="victory-rating" class="victory-stat-val accent">★★★</span>
+            </div>
+          </div>
+
+          <div id="victory-total-row" class="victory-total-row"></div>
+
+          <div class="victory-actions">
+            <button id="btn-replay-level" class="btn btn-secondary" type="button">重玩本關</button>
+            <button id="btn-next-level" class="btn btn-primary" type="button">下一關</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="control-bar">
+      <div id="selection-info" class="selection-info">
+        拖曳鏡子移動位置 · 點擊鏡子或拖曳外圈手柄旋轉角度
+      </div>
+
+      <div class="button-group">
+        <button id="btn-rot-ccw45" class="btn" type="button" title="逆時針旋轉 45°">↺ 45°</button>
+        <button id="btn-rot-ccw15" class="btn" type="button" title="逆時針微調 15°">↺ 15°</button>
+        <button id="btn-rot-cw15" class="btn" type="button" title="順時針微調 15°">↻ 15°</button>
+        <button id="btn-rot-cw45" class="btn" type="button" title="順時針旋轉 45°">↻ 45°</button>
+        <button id="btn-reset-level" class="btn btn-reset" type="button" title="重置本關狀態">重置關卡</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
